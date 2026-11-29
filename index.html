@@ -454,39 +454,29 @@ async function selectDay(dateString) {
 }
 
 
+
 async function loadSelectedDate() {
 
   if (!selectedHistoricalDate) return;
 
   const dateString = selectedHistoricalDate;
-
   const thisRequest = ++requestNumber;
 
   const [year, month, day] =
     dateString.split('-').map(Number);
 
   const dayStart = new Date(year, month - 1, day);
-
   const dayEnd = new Date(year, month - 1, day + 1);
 
-  // Selected time range is anchored to the END
-  // of the selected calendar day.
+  const startKey =
+    KEY_PREFIX + dateString + '_00-00-00';
 
-  viewEnd = new Date(dayEnd.getTime() - 1);
-
-  const range = durationMs();
-
-  viewStart = new Date(viewEnd.getTime() - range);
+  const endKey =
+    KEY_PREFIX + dateString + '_23-59-59';
 
   statusEl.textContent = 'Loading historical data...';
 
   try {
-
-    const startKey =
-      KEY_PREFIX + dateString + '_00-00-00';
-
-    const endKey =
-      KEY_PREFIX + dateString + '_23-59-59';
 
     const snapshot = await db.ref(DATA_PATH)
       .orderByKey()
@@ -494,30 +484,56 @@ async function loadSelectedDate() {
       .endAt(endKey)
       .once('value');
 
-    // Prevent an older request from overwriting
-    // a newer date/range selection.
-
     if (thisRequest !== requestNumber) return;
 
     snapshot.forEach(child => {
-
       addRecord(child.key, child.val());
-
     });
+
+    // Find latest actual recorded timestamp
+    const rowsForDay = dataBuffer
+      .filter(r =>
+        r.ts >= dayStart &&
+        r.ts < dayEnd
+      )
+      .sort((a, b) => a.ts - b.ts);
+
+    if (rowsForDay.length === 0) {
+      statusEl.textContent = 'No data for selected date';
+      return;
+    }
+
+    const latestRecord =
+      rowsForDay[rowsForDay.length - 1].ts;
+
+    // Calculate range relative to latest record
+    const range = durationMs();
+
+    if (sel.value === '1d') {
+      viewStart = dayStart;
+      viewEnd = new Date(dayEnd.getTime() - 1);
+    } else {
+      viewEnd = latestRecord;
+      viewStart = new Date(
+        latestRecord.getTime() - range
+      );
+
+      // Do not go outside selected date
+      if (viewStart < dayStart) {
+        viewStart = dayStart;
+      }
+    }
 
     updateCharts();
 
-  }
+  } catch (error) {
 
-  catch (error) {
-
-    console.error('Firebase error:', error);
-
+    console.error(error);
     statusEl.textContent = 'Error loading historical data';
 
   }
-
 }
+
 
 
 // Calendar change
