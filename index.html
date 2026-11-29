@@ -81,6 +81,19 @@ h3 { margin-top: 28px; }
 
 </div>
 
+<div id="timelineNav" style="display:none; margin: 14px 0 22px; padding: 10px 12px; border: 1px solid #ccc; border-radius: 8px;">
+  <div style="display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+    <strong>Scroll through selected day</strong>
+    <span id="timelineLabel" style="font-size:13px;">--</span>
+  </div>
+  <input id="timelineSlider" type="range" min="0" max="1" value="0" step="60000"
+         style="width:100%; cursor:pointer; padding:0;">
+  <div style="display:flex; justify-content:space-between; font-size:12px; color:#555; margin-top:5px;">
+    <span id="timelineStart">00:00</span>
+    <span id="timelineEnd">23:59</span>
+  </div>
+</div>
+
 <h3>Temperature (°C)</h3>
 <canvas id="tempChart" height="110"></canvas>
 
@@ -413,6 +426,60 @@ let timer = null;
 
 let requestNumber = 0;
 
+const timelineNav = document.getElementById('timelineNav');
+const timelineSlider = document.getElementById('timelineSlider');
+const timelineLabel = document.getElementById('timelineLabel');
+const timelineStartLabel = document.getElementById('timelineStart');
+const timelineEndLabel = document.getElementById('timelineEnd');
+
+let timelineDayStart = null;
+let updatingTimelineControl = false;
+
+const clockText = date => date.toLocaleTimeString([], {
+  hour: '2-digit',
+  minute: '2-digit'
+});
+
+function updateTimelineControl() {
+  if (!selectedHistoricalDate || !viewStart || !viewEnd ||
+      (sel.value !== '5m' && sel.value !== '1h')) {
+    timelineNav.style.display = 'none';
+    return;
+  }
+
+  const [y, m, d] = selectedHistoricalDate.split('-').map(Number);
+  timelineDayStart = new Date(y, m - 1, d);
+
+  const dayMs = 24 * 60 * 60 * 1000;
+  const windowMs = durationMs();
+  const maxOffset = Math.max(0, dayMs - windowMs);
+  const offset = Math.max(0, Math.min(maxOffset,
+    viewStart.getTime() - timelineDayStart.getTime()));
+
+  updatingTimelineControl = true;
+  timelineSlider.min = 0;
+  timelineSlider.max = maxOffset;
+  timelineSlider.step = 60000;
+  timelineSlider.value = Math.round(offset / 60000) * 60000;
+  timelineStartLabel.textContent = '00:00';
+  timelineEndLabel.textContent = '23:59';
+  timelineLabel.textContent =
+    clockText(viewStart) + ' – ' + clockText(viewEnd) +
+    '  |  Drag to move through the day';
+  timelineNav.style.display = 'block';
+  updatingTimelineControl = false;
+}
+
+timelineSlider.addEventListener('input', () => {
+  if (updatingTimelineControl || !selectedHistoricalDate || !timelineDayStart) return;
+
+  const offset = Number(timelineSlider.value);
+  viewStart = new Date(timelineDayStart.getTime() + offset);
+  viewEnd = new Date(viewStart.getTime() + durationMs());
+
+  updateCharts();
+});
+
 
 const durationMs = () => ({
 
@@ -610,6 +677,8 @@ function updateCharts() {
 
   });
 
+  updateTimelineControl();
+
 
   const latest = dataBuffer.reduce(
     (max, r) => !max || r.ts > max ? r.ts : max,
@@ -767,6 +836,7 @@ document.getElementById('liveBtn').onclick = () => {
 
   viewStart = null;
   viewEnd = null;
+  timelineNav.style.display = 'none';
 
   updateCharts();
 
