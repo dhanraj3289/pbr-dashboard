@@ -14,43 +14,162 @@
 <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
 
 <style>
-body {
-  font-family: system-ui, sans-serif;
-  margin: 16px;
-  max-width: 1000px;
-}
+  * { box-sizing: border-box; }
 
-.bar {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-button, select, input {
-  padding: 7px 10px;
-  font-size: 14px;
-}
-
-button { cursor: pointer; }
-
-#status {
-  margin-left: auto;
-  font-size: 13px;
-}
-
-canvas { max-width: 100%; }
-
-h3 { margin-top: 28px; }
-
-@media(max-width:600px) {
-  body { margin: 10px; }
-  #status {
-    width: 100%;
-    margin-left: 0;
+  body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    margin: 16px auto;
+    padding: 0 14px;
+    max-width: 1100px;
+    color: #202124;
+    background: #f7f8fa;
   }
-}
+
+  h2 {
+    font-size: clamp(21px, 4vw, 28px);
+    line-height: 1.25;
+    margin: 8px 0 16px;
+  }
+
+  .bar {
+    display: grid;
+    grid-template-columns: auto minmax(150px, 1fr) auto minmax(150px, 1fr) auto auto auto;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 14px;
+    padding: 13px;
+    background: #fff;
+    border: 1px solid #e0e3e7;
+    border-radius: 12px;
+  }
+
+  button, select, input {
+    min-height: 42px;
+    padding: 9px 11px;
+    font: inherit;
+    font-size: 14px;
+    border: 1px solid #c8cdd3;
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    white-space: nowrap;
+    font-weight: 600;
+    touch-action: manipulation;
+  }
+
+  button:active { transform: scale(.98); }
+
+  #liveBtn {
+    background: #e8f3eb;
+    border-color: #9bc9a7;
+  }
+
+  #status {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    color: #4b5563;
+    overflow-wrap: anywhere;
+  }
+
+  #timelineNav {
+    background: #fff;
+    border-color: #e0e3e7 !important;
+    border-radius: 12px !important;
+    padding: 13px !important;
+  }
+
+  #timelineSlider {
+    min-height: 30px;
+    accent-color: #2563eb;
+    touch-action: pan-y;
+  }
+
+  h3 {
+    font-size: 17px;
+    margin: 18px 0 8px;
+  }
+
+  .chart-card {
+    background: #fff;
+    border: 1px solid #e0e3e7;
+    border-radius: 12px;
+    padding: 10px 12px 12px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.04);
+  }
+
+  .chart-card h3 { margin-top: 3px; }
+
+  .chart-container {
+    position: relative;
+    width: 100%;
+    height: 250px;
+  }
+
+  canvas {
+    display: block;
+    max-width: 100%;
+  }
+
+  @media (max-width: 760px) {
+    body {
+      margin: 0 auto;
+      padding: 12px 10px 22px;
+    }
+
+    .bar {
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+      padding: 11px;
+    }
+
+    .bar label {
+      align-self: end;
+      font-size: 13px;
+    }
+
+    #timeFilter, #dayPicker {
+      width: 100%;
+      min-width: 0;
+    }
+
+    #prev, #next, #liveBtn {
+      width: 100%;
+      min-height: 44px;
+      padding: 9px 5px;
+      font-size: 13px;
+    }
+
+    #status { font-size: 12px; }
+
+    #timelineNav { margin: 10px 0 16px !important; }
+
+    #timelineNav strong { font-size: 14px; }
+    #timelineLabel { font-size: 12px !important; }
+
+    .chart-card {
+      padding: 9px 7px 10px;
+      margin-bottom: 12px;
+    }
+
+    .chart-card h3 {
+      font-size: 16px;
+      margin: 2px 4px 6px;
+    }
+
+    .chart-container { height: 230px; }
+  }
+
+  @media (max-width: 380px) {
+    body { padding-left: 7px; padding-right: 7px; }
+    .bar { gap: 7px; padding: 9px; }
+    button, select, input { font-size: 13px; }
+    .chart-container { height: 215px; }
+  }
 </style>
 </head>
 
@@ -94,17 +213,25 @@ h3 { margin-top: 28px; }
   </div>
 </div>
 
-<h3>Temperature (°C)</h3>
-<canvas id="tempChart" height="110"></canvas>
+<section class="chart-card">
+  <h3>Temperature (°C)</h3>
+  <div class="chart-container"><canvas id="tempChart"></canvas></div>
+</section>
 
-<h3>pH</h3>
-<canvas id="phChart" height="110"></canvas>
+<section class="chart-card">
+  <h3>pH</h3>
+  <div class="chart-container"><canvas id="phChart"></canvas></div>
+</section>
 
-<h3>EC</h3>
-<canvas id="ecChart" height="110"></canvas>
+<section class="chart-card">
+  <h3>EC</h3>
+  <div class="chart-container"><canvas id="ecChart"></canvas></div>
+</section>
 
-<h3>PAR</h3>
-<canvas id="parChart" height="110"></canvas>
+<section class="chart-card">
+  <h3>PAR</h3>
+  <div class="chart-container"><canvas id="parChart"></canvas></div>
+</section>
 
 
 <script>
@@ -219,6 +346,7 @@ function makeChart(id, datasets, annotations, yExtra) {
     options: {
 
       responsive: true,
+      maintainAspectRatio: false,
       animation: false,
 
       plugins: {
