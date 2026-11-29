@@ -6,12 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photobioreactor Live Dashboard</title>
 
-<!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
 
-<!-- Firebase -->
 <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
 
@@ -35,26 +33,16 @@ button, select, input {
   font-size: 14px;
 }
 
-button {
-  cursor: pointer;
-}
+button { cursor: pointer; }
 
 #status {
   margin-left: auto;
   font-size: 13px;
 }
 
-canvas {
-  max-width: 100%;
-}
+canvas { max-width: 100%; }
 
-h3 {
-  margin-top: 28px;
-}
-
-#dayPicker {
-  min-width: 145px;
-}
+h3 { margin-top: 28px; }
 
 @media(max-width:600px) {
   body { margin: 10px; }
@@ -113,24 +101,18 @@ h3 {
 // ==================================================
 
 const MAX_RECORDS = 3000;
-
 const DATA_PATH = 'sensors/data';
-
-// IMPORTANT: Must match the prefix of your Firebase keys.
 const KEY_PREFIX = 'Reactor_1_';
 
-// pH reference lines
 const PH_LINES = [
   { v: 9.0, label: 'pH 9.0' },
   { v: 10.0, label: 'pH 10.0' }
 ];
 
-// EC reference line
 const EC_LINES = [
   { v: 70, label: 'EC min line' }
 ];
 
-// PAR reference lines
 const PAR_LINES = [
   { v: 250, label: 'Target PAR 250', c: 'green' },
   { v: 150, label: 'Min PAR 150', c: 'red' }
@@ -138,7 +120,7 @@ const PAR_LINES = [
 
 
 // ==================================================
-// FIREBASE CONFIGURATION
+// FIREBASE
 // ==================================================
 
 firebase.initializeApp({
@@ -166,7 +148,7 @@ const db = firebase.database();
 
 
 // ==================================================
-// CHART CONFIGURATION
+// CHARTS
 // ==================================================
 
 function lines(list, color) {
@@ -211,15 +193,10 @@ function makeChart(id, datasets, annotations, yExtra) {
       datasets: datasets.map(d => ({
 
         ...d,
-
         data: [],
-
         fill: false,
-
         pointRadius: 2,
-
         spanGaps: true,
-
         borderWidth: 2
 
       }))
@@ -229,15 +206,12 @@ function makeChart(id, datasets, annotations, yExtra) {
     options: {
 
       responsive: true,
-
       animation: false,
 
       plugins: {
-
         annotation: {
           annotations: annotations
         }
-
       },
 
       scales: {
@@ -257,9 +231,7 @@ function makeChart(id, datasets, annotations, yExtra) {
 
         },
 
-        y: {
-          ...yExtra
-        }
+        y: { ...yExtra }
 
       }
 
@@ -269,8 +241,6 @@ function makeChart(id, datasets, annotations, yExtra) {
 
 }
 
-
-// Temperature chart
 
 const tempChart = makeChart(
 
@@ -294,15 +264,11 @@ const tempChart = makeChart(
 );
 
 
-// pH chart
-
 const phChart = makeChart(
 
   'phChart',
 
-  [
-    { label: 'pH', borderColor: 'purple' }
-  ],
+  [{ label: 'pH', borderColor: 'purple' }],
 
   lines(PH_LINES, 'green'),
 
@@ -311,15 +277,11 @@ const phChart = makeChart(
 );
 
 
-// EC chart
-
 const ecChart = makeChart(
 
   'ecChart',
 
-  [
-    { label: 'EC', borderColor: 'orange' }
-  ],
+  [{ label: 'EC', borderColor: 'orange' }],
 
   lines(EC_LINES, 'orange'),
 
@@ -328,22 +290,15 @@ const ecChart = makeChart(
 );
 
 
-// PAR chart
-
 const parChart = makeChart(
 
   'parChart',
 
-  [
-    { label: 'PAR', borderColor: 'green' }
-  ],
+  [{ label: 'PAR', borderColor: 'green' }],
 
   lines(PAR_LINES, 'green'),
 
-  {
-    min: 0,
-    max: 2000
-  }
+  { min: 0, max: 2000 }
 
 );
 
@@ -361,11 +316,7 @@ const charts = [
 // ==================================================
 
 const dataBuffer = [];
-
 const seen = new Set();
-
-
-// Convert Firebase key into local Date
 
 function parseKeyDate(key) {
 
@@ -396,13 +347,9 @@ const num = v => {
 };
 
 
-// Add a Firebase record to local buffer
-
 function addRecord(key, d) {
 
-  if (!d || d.type === 'event' || seen.has(key)) {
-    return;
-  }
+  if (!d || d.type === 'event' || seen.has(key)) return;
 
   const ts = parseKeyDate(key);
 
@@ -417,18 +364,14 @@ function addRecord(key, d) {
     ts: ts,
 
     t1: num(d.temp1),
-
     t2: num(d.temp2),
-
     t3: num(d.temp3),
 
-    // Existing pH calibration equation
     ph: rawPH === null
       ? null
       : 29.09473 - 0.0406452 * rawPH,
 
     ec: num(d.ECavg),
-
     par: num(d.par)
 
   });
@@ -437,10 +380,8 @@ function addRecord(key, d) {
 
 
 // ==================================================
-// INITIAL LIVE DATA
+// LIVE DATA LISTENER
 // ==================================================
-
-// Load the latest 3000 records for live monitoring.
 
 db.ref(DATA_PATH)
   .limitToLast(MAX_RECORDS)
@@ -454,40 +395,34 @@ db.ref(DATA_PATH)
 
 
 // ==================================================
-// DATE SELECTOR
+// WINDOW AND DATE LOGIC
 // ==================================================
 
 const sel = document.getElementById('timeFilter');
-
 const dayPicker = document.getElementById('dayPicker');
-
 const statusEl = document.getElementById('status');
 
 let live = true;
 
-let viewStart = null;
+let selectedHistoricalDate = null;
 
+let viewStart = null;
 let viewEnd = null;
 
 let timer = null;
 
+let requestNumber = 0;
 
-// Time durations
 
 const durationMs = () => ({
 
   '5m': 5 * 60 * 1000,
-
   '1h': 60 * 60 * 1000,
-
   '1d': 24 * 60 * 60 * 1000,
-
   '1M': 30 * 24 * 60 * 60 * 1000
 
 }[sel.value]);
 
-
-// Format date as YYYY-MM-DD
 
 function formatDate(date) {
 
@@ -503,39 +438,55 @@ function formatDate(date) {
 
 
 // ==================================================
-// LOAD ALL RECORDS FOR A SELECTED DAY
+// LOAD SELECTED DATE
 // ==================================================
 
 async function selectDay(dateString) {
 
   if (!dateString) return;
 
+  selectedHistoricalDate = dateString;
+
   live = false;
 
-  const requestedDate = dateString;
+  await loadSelectedDate();
+
+}
+
+
+async function loadSelectedDate() {
+
+  if (!selectedHistoricalDate) return;
+
+  const dateString = selectedHistoricalDate;
+
+  const thisRequest = ++requestNumber;
 
   const [year, month, day] =
-    requestedDate.split('-').map(Number);
+    dateString.split('-').map(Number);
 
-  viewStart = new Date(year, month - 1, day);
+  const dayStart = new Date(year, month - 1, day);
 
-  viewEnd = new Date(year, month - 1, day + 1);
+  const dayEnd = new Date(year, month - 1, day + 1);
 
-  // End of selected day
-  viewEnd = new Date(viewEnd.getTime() - 1);
+  // Selected time range is anchored to the END
+  // of the selected calendar day.
 
-  // Firebase keys are lexicographically ordered.
-  // Fetch only records belonging to this day.
+  viewEnd = new Date(dayEnd.getTime() - 1);
 
-  const startKey =
-    KEY_PREFIX + requestedDate + '_00-00-00';
+  const range = durationMs();
 
-  const endKey =
-    KEY_PREFIX + requestedDate + '_23-59-59';
+  viewStart = new Date(viewEnd.getTime() - range);
 
-  statusEl.textContent = 'Loading selected day...';
+  statusEl.textContent = 'Loading historical data...';
 
   try {
+
+    const startKey =
+      KEY_PREFIX + dateString + '_00-00-00';
+
+    const endKey =
+      KEY_PREFIX + dateString + '_23-59-59';
 
     const snapshot = await db.ref(DATA_PATH)
       .orderByKey()
@@ -543,10 +494,10 @@ async function selectDay(dateString) {
       .endAt(endKey)
       .once('value');
 
-    // Ignore an old request if the user has selected
-    // another date while this request was loading.
+    // Prevent an older request from overwriting
+    // a newer date/range selection.
 
-    if (dayPicker.value !== requestedDate) return;
+    if (thisRequest !== requestNumber) return;
 
     snapshot.forEach(child => {
 
@@ -560,18 +511,20 @@ async function selectDay(dateString) {
 
   catch (error) {
 
-    console.error('Firebase date loading error:', error);
+    console.error('Firebase error:', error);
 
-    statusEl.textContent = 'Error loading selected date';
+    statusEl.textContent = 'Error loading historical data';
 
   }
 
 }
 
 
-// Listen for calendar selection
+// Calendar change
 
 dayPicker.addEventListener('change', () => {
+
+  if (!dayPicker.value) return;
 
   selectDay(dayPicker.value);
 
@@ -579,7 +532,7 @@ dayPicker.addEventListener('change', () => {
 
 
 // ==================================================
-// UPDATE CHARTS
+// CHART UPDATE
 // ==================================================
 
 function updateCharts() {
@@ -596,9 +549,6 @@ function updateCharts() {
 
   if (!viewStart || !viewEnd) return;
 
-
-  // Filter records for the selected time window
-
   const rows = dataBuffer
 
     .filter(r =>
@@ -609,14 +559,11 @@ function updateCharts() {
     .sort((a, b) => a.ts - b.ts);
 
 
-  // Convert records to chart format
-
   const map = field => {
 
     return rows.map(r => ({
 
       x: r.ts,
-
       y: r[field]
 
     }));
@@ -624,31 +571,18 @@ function updateCharts() {
   };
 
 
-  // Temperature
-
   tempChart.data.datasets[0].data = map('t1');
 
   tempChart.data.datasets[1].data = map('t2');
 
   tempChart.data.datasets[2].data = map('t3');
 
-
-  // pH
-
   phChart.data.datasets[0].data = map('ph');
-
-
-  // EC
 
   ecChart.data.datasets[0].data = map('ec');
 
-
-  // PAR
-
   parChart.data.datasets[0].data = map('par');
 
-
-  // Update all chart axes
 
   charts.forEach(c => {
 
@@ -661,34 +595,23 @@ function updateCharts() {
   });
 
 
-  // Latest timestamp across loaded records
-
   const latest = dataBuffer.reduce(
     (max, r) => !max || r.ts > max ? r.ts : max,
     null
   );
-
 
   const latestText = latest
     ? latest.toLocaleString()
     : 'no data yet';
 
 
-  const mode = live
-    ? '● LIVE'
-    : '⏸ Historical';
-
-
-  const selectedText = dayPicker.value
-    ? ' | Date: ' + dayPicker.value
-    : '';
-
-
   statusEl.textContent =
 
-    mode +
+    (live ? '● LIVE' : '⏸ Historical') +
 
-    selectedText +
+    (selectedHistoricalDate
+      ? ' | Date: ' + selectedHistoricalDate
+      : '') +
 
     ' | ' + rows.length + ' pts in view' +
 
@@ -698,7 +621,7 @@ function updateCharts() {
 
 
 // ==================================================
-// BATCH CHART UPDATES
+// BATCH UPDATES
 // ==================================================
 
 function scheduleUpdate() {
@@ -717,35 +640,36 @@ function scheduleUpdate() {
 
 
 // ==================================================
-// EARLIER / LATER NAVIGATION
+// EARLIER / LATER
 // ==================================================
 
 function shiftWindow(dir) {
 
+  // Historical date selected:
+  // Move one calendar day.
 
-  // Historical date mode:
-  // Move exactly one calendar day.
+  if (selectedHistoricalDate) {
 
-  if (dayPicker.value) {
-
-    const nextDate = new Date(viewStart);
-
-    nextDate.setDate(
-      nextDate.getDate() + dir
+    const nextDate = new Date(
+      selectedHistoricalDate + 'T00:00:00'
     );
+
+    nextDate.setDate(nextDate.getDate() + dir);
 
     const formatted = formatDate(nextDate);
 
     dayPicker.value = formatted;
 
-    selectDay(formatted);
+    selectedHistoricalDate = formatted;
+
+    loadSelectedDate();
 
     return;
 
   }
 
 
-  // Normal time-window mode
+  // Live/time-range navigation
 
   const d = durationMs();
 
@@ -757,12 +681,13 @@ function shiftWindow(dir) {
     viewEnd.getTime() + dir * d
   );
 
-  live = viewEnd >= new Date();
+  live = false;
 
-  if (live) {
+  if (viewEnd >= new Date()) {
+
+    live = true;
 
     viewStart = null;
-
     viewEnd = null;
 
   }
@@ -773,11 +698,8 @@ function shiftWindow(dir) {
 
 
 // ==================================================
-// BUTTON CONTROLS
+// BUTTONS
 // ==================================================
-
-
-// Earlier
 
 document.getElementById('prev').onclick = () => {
 
@@ -798,9 +720,17 @@ document.getElementById('prev').onclick = () => {
 };
 
 
-// Later
-
 document.getElementById('next').onclick = () => {
+
+  if (!viewStart) {
+
+    viewEnd = new Date();
+
+    viewStart = new Date(
+      viewEnd.getTime() - durationMs()
+    );
+
+  }
 
   shiftWindow(1);
 
@@ -811,12 +741,15 @@ document.getElementById('next').onclick = () => {
 
 document.getElementById('liveBtn').onclick = () => {
 
+  requestNumber++;
+
+  selectedHistoricalDate = null;
+
   dayPicker.value = '';
 
   live = true;
 
   viewStart = null;
-
   viewEnd = null;
 
   updateCharts();
@@ -824,25 +757,33 @@ document.getElementById('liveBtn').onclick = () => {
 };
 
 
-// Time range selection
+// Time range change
+// IMPORTANT: Retains selected date.
 
 sel.addEventListener('change', () => {
 
-  dayPicker.value = '';
+  if (selectedHistoricalDate) {
 
-  live = true;
+    loadSelectedDate();
 
-  viewStart = null;
+  }
 
-  viewEnd = null;
+  else {
 
-  updateCharts();
+    live = true;
+
+    viewStart = null;
+    viewEnd = null;
+
+    updateCharts();
+
+  }
 
 });
 
 
 // ==================================================
-// AUTOMATIC LIVE REFRESH
+// AUTOMATIC REFRESH
 // ==================================================
 
 setInterval(() => {
@@ -856,7 +797,7 @@ setInterval(() => {
 }, 5000);
 
 
-// Initial chart display
+// INITIAL DISPLAY
 
 updateCharts();
 
