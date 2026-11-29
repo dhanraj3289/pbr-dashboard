@@ -1,179 +1,866 @@
+
 <!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Live Sensor Dashboard</title>
-<!-- Pinned, compatible versions (bundle adapter includes date-fns) -->
+<title>Photobioreactor Live Dashboard</title>
+
+<!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+
+<!-- Firebase -->
 <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
 <style>
-  body { font-family: system-ui, sans-serif; margin: 16px; max-width: 1000px; }
-  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-  button, select { padding: 6px 10px; }
-  #status { margin-left: auto; font-size: 14px; }
-  canvas { max-width: 100%; }
+body {
+  font-family: system-ui, sans-serif;
+  margin: 16px;
+  max-width: 1000px;
+}
+
+.bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+button, select, input {
+  padding: 7px 10px;
+  font-size: 14px;
+}
+
+button {
+  cursor: pointer;
+}
+
+#status {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+canvas {
+  max-width: 100%;
+}
+
+h3 {
+  margin-top: 28px;
+}
+
+#dayPicker {
+  min-width: 145px;
+}
+
+@media(max-width:600px) {
+  body { margin: 10px; }
+  #status {
+    width: 100%;
+    margin-left: 0;
+  }
+}
 </style>
 </head>
+
 <body>
+
 <h2>Photobioreactor – Live Sensor Charts</h2>
 
 <div class="bar">
+
   <label for="timeFilter">Time range:</label>
+
   <select id="timeFilter">
     <option value="5m">Last 5 Minutes</option>
     <option value="1h" selected>Last 1 Hour</option>
     <option value="1d">Last 1 Day</option>
     <option value="1M">Last 1 Month</option>
   </select>
+
+  <label for="dayPicker">Select date:</label>
+
+  <input type="date" id="dayPicker">
+
   <button id="prev">⬅ Earlier</button>
   <button id="next">Later ➡</button>
   <button id="liveBtn">Go live</button>
-  <span id="status">Loading…</span>
+
+  <span id="status">Loading...</span>
+
 </div>
 
-<h3>Temperature (°C)</h3><canvas id="tempChart" height="110"></canvas>
-<h3>pH</h3><canvas id="phChart" height="110"></canvas>
-<h3>EC</h3><canvas id="ecChart" height="110"></canvas>
-<h3>PAR</h3><canvas id="parChart" height="110"></canvas>
+<h3>Temperature (°C)</h3>
+<canvas id="tempChart" height="110"></canvas>
+
+<h3>pH</h3>
+<canvas id="phChart" height="110"></canvas>
+
+<h3>EC</h3>
+<canvas id="ecChart" height="110"></canvas>
+
+<h3>PAR</h3>
+<canvas id="parChart" height="110"></canvas>
+
 
 <script>
-// ---------- CONFIG ----------
-const MAX_RECORDS = 3000;   // how many latest records to load from Firebase
-// Reference lines. NOTE: your pH/EC lines were 555/600/70 but labelled pH 7.5/6.5 and 2 mS/cm.
-// Set these to the SAME units your sensors upload (raw ADC or calibrated).
+
+// ==================================================
+// CONFIGURATION
+// ==================================================
+
+const MAX_RECORDS = 3000;
+
+const DATA_PATH = 'sensors/data';
+
+// IMPORTANT: Must match the prefix of your Firebase keys.
+const KEY_PREFIX = 'Reactor_1_';
+
+// pH reference lines
 const PH_LINES = [
   { v: 9.0, label: 'pH 9.0' },
   { v: 10.0, label: 'pH 10.0' }
 ];
-const EC_LINES  = [{ v: 70,  label: 'EC min line' }];
-const PAR_LINES = [{ v: 250, label: 'Target PAR 250', c: 'green' }, { v: 150, label: 'Min PAR 150', c: 'red' }];
+
+// EC reference line
+const EC_LINES = [
+  { v: 70, label: 'EC min line' }
+];
+
+// PAR reference lines
+const PAR_LINES = [
+  { v: 250, label: 'Target PAR 250', c: 'green' },
+  { v: 150, label: 'Min PAR 150', c: 'red' }
+];
+
+
+// ==================================================
+// FIREBASE CONFIGURATION
+// ==================================================
 
 firebase.initializeApp({
+
   apiKey: "AIzaSyA-GDgNBC4wVbX7fz4oZlrHTDvww3PvsFo",
+
   authDomain: "photobioreactor-ba2d0.firebaseapp.com",
-  databaseURL: "https://photobioreactor-ba2d0-default-rtdb.asia-southeast1.firebasedatabase.app",
+
+  databaseURL:
+  "https://photobioreactor-ba2d0-default-rtdb.asia-southeast1.firebasedatabase.app",
+
   projectId: "photobioreactor-ba2d0",
-  storageBucket: "photobioreactor-ba2d0.firebasestorage.app",
+
+  storageBucket:
+  "photobioreactor-ba2d0.firebasestorage.app",
+
   messagingSenderId: "338121363769",
-  appId: "1:338121363769:web:ca6325c300a46668a8d8e8"
+
+  appId:
+  "1:338121363769:web:ca6325c300a46668a8d8e8"
+
 });
+
 const db = firebase.database();
 
-// ---------- CHARTS ----------
-function lines(list, color) {
-  const a = {};
-  list.forEach((l, i) => a['l' + i] = {
-    type: 'line', yMin: l.v, yMax: l.v, borderColor: l.c || color, borderWidth: 2,
-    label: { display: true, content: l.label, position: 'end' }
-  });
-  return a;
-}
-function makeChart(id, datasets, annotations, yExtra) {
-  return new Chart(document.getElementById(id), {
-    type: 'line',
-    data: { datasets: datasets.map(d => ({ ...d, data: [], fill: false, pointRadius: 2, spanGaps: true })) },
-    options: {
-      responsive: true, animation: false,
-      plugins: { annotation: { annotations } },
-      scales: {
-        x: { type: 'time', time: { tooltipFormat: 'MMM d, h:mm:ss a' }, title: { display: true, text: 'Time' } },
-        y: { ...yExtra }
-      }
-    }
-  });
-}
-const tempChart = makeChart('tempChart', [
-  { label: 'Temperature 1 (°C)', borderColor: 'blue' },
-  { label: 'Temperature 2 (°C)', borderColor: 'green' },
-  { label: 'Temperature 3 (°C)', borderColor: 'red' }], {}, { title: { display: true, text: '°C' } });
-const phChart  = makeChart('phChart',  [{ label: 'pH', borderColor: 'purple' }], lines(PH_LINES, 'green'), {});
-const ecChart  = makeChart('ecChart',  [{ label: 'EC', borderColor: 'orange' }], lines(EC_LINES, 'orange'), { min: 0 });
-const parChart = makeChart('parChart', [{ label: 'PAR', borderColor: 'green' }], lines(PAR_LINES, 'green'), { min: 0, max: 2000 });
-const charts = [tempChart, phChart, ecChart, parChart];
 
-// ---------- DATA ----------
+// ==================================================
+// CHART CONFIGURATION
+// ==================================================
+
+function lines(list, color) {
+
+  const annotations = {};
+
+  list.forEach((l, i) => {
+
+    annotations['line' + i] = {
+
+      type: 'line',
+
+      yMin: l.v,
+      yMax: l.v,
+
+      borderColor: l.c || color,
+
+      borderWidth: 2,
+
+      label: {
+        display: true,
+        content: l.label,
+        position: 'end'
+      }
+
+    };
+
+  });
+
+  return annotations;
+}
+
+
+function makeChart(id, datasets, annotations, yExtra) {
+
+  return new Chart(document.getElementById(id), {
+
+    type: 'line',
+
+    data: {
+
+      datasets: datasets.map(d => ({
+
+        ...d,
+
+        data: [],
+
+        fill: false,
+
+        pointRadius: 2,
+
+        spanGaps: true,
+
+        borderWidth: 2
+
+      }))
+
+    },
+
+    options: {
+
+      responsive: true,
+
+      animation: false,
+
+      plugins: {
+
+        annotation: {
+          annotations: annotations
+        }
+
+      },
+
+      scales: {
+
+        x: {
+
+          type: 'time',
+
+          time: {
+            tooltipFormat: 'MMM d, h:mm:ss a'
+          },
+
+          title: {
+            display: true,
+            text: 'Time'
+          }
+
+        },
+
+        y: {
+          ...yExtra
+        }
+
+      }
+
+    }
+
+  });
+
+}
+
+
+// Temperature chart
+
+const tempChart = makeChart(
+
+  'tempChart',
+
+  [
+    { label: 'Temperature 1 (°C)', borderColor: 'blue' },
+    { label: 'Temperature 2 (°C)', borderColor: 'green' },
+    { label: 'Temperature 3 (°C)', borderColor: 'red' }
+  ],
+
+  {},
+
+  {
+    title: {
+      display: true,
+      text: '°C'
+    }
+  }
+
+);
+
+
+// pH chart
+
+const phChart = makeChart(
+
+  'phChart',
+
+  [
+    { label: 'pH', borderColor: 'purple' }
+  ],
+
+  lines(PH_LINES, 'green'),
+
+  {}
+
+);
+
+
+// EC chart
+
+const ecChart = makeChart(
+
+  'ecChart',
+
+  [
+    { label: 'EC', borderColor: 'orange' }
+  ],
+
+  lines(EC_LINES, 'orange'),
+
+  { min: 0 }
+
+);
+
+
+// PAR chart
+
+const parChart = makeChart(
+
+  'parChart',
+
+  [
+    { label: 'PAR', borderColor: 'green' }
+  ],
+
+  lines(PAR_LINES, 'green'),
+
+  {
+    min: 0,
+    max: 2000
+  }
+
+);
+
+
+const charts = [
+  tempChart,
+  phChart,
+  ecChart,
+  parChart
+];
+
+
+// ==================================================
+// DATA STORAGE
+// ==================================================
+
 const dataBuffer = [];
+
 const seen = new Set();
 
-// Key looks like Reactor_1_2026-03-29_15-13-26  ->  full local Date (date + time)
-function parseKeyDate(key) {
-  const m = key.match(/(\d{4})-(\d{1,2})-(\d{1,2})_(\d{1,2})-(\d{1,2})-(\d{1,2})$/);
-  return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
-}
-const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n; };
 
-db.ref('sensors/data').limitToLast(MAX_RECORDS).on('child_added', snap => {
-  const key = snap.key, d = snap.val();
-  if (!d || d.type === 'event' || seen.has(key)) return;   // ignore events
+// Convert Firebase key into local Date
+
+function parseKeyDate(key) {
+
+  const m = key.match(
+    /(\d{4})-(\d{1,2})-(\d{1,2})_(\d{1,2})-(\d{1,2})-(\d{1,2})$/
+  );
+
+  return m
+    ? new Date(
+        +m[1],
+        +m[2] - 1,
+        +m[3],
+        +m[4],
+        +m[5],
+        +m[6]
+      )
+    : null;
+
+}
+
+
+const num = v => {
+
+  const n = parseFloat(v);
+
+  return isNaN(n) ? null : n;
+
+};
+
+
+// Add a Firebase record to local buffer
+
+function addRecord(key, d) {
+
+  if (!d || d.type === 'event' || seen.has(key)) {
+    return;
+  }
+
   const ts = parseKeyDate(key);
+
   if (!ts) return;
+
   seen.add(key);
+
+  const rawPH = num(d.pHavg);
+
   dataBuffer.push({
-    ts, t1: num(d.temp1), t2: num(d.temp2), t3: num(d.temp3),
-    ph: num(d.pHavg) === null
-    ? null
-    : 29.09473 - 0.0406452 * num(d.pHavg),
-    ec: num(d.ECavg), par: num(d.par)
+
+    ts: ts,
+
+    t1: num(d.temp1),
+
+    t2: num(d.temp2),
+
+    t3: num(d.temp3),
+
+    // Existing pH calibration equation
+    ph: rawPH === null
+      ? null
+      : 29.09473 - 0.0406452 * rawPH,
+
+    ec: num(d.ECavg),
+
+    par: num(d.par)
+
   });
-  scheduleUpdate();
+
+}
+
+
+// ==================================================
+// INITIAL LIVE DATA
+// ==================================================
+
+// Load the latest 3000 records for live monitoring.
+
+db.ref(DATA_PATH)
+  .limitToLast(MAX_RECORDS)
+  .on('child_added', snap => {
+
+    addRecord(snap.key, snap.val());
+
+    scheduleUpdate();
+
+  });
+
+
+// ==================================================
+// DATE SELECTOR
+// ==================================================
+
+const sel = document.getElementById('timeFilter');
+
+const dayPicker = document.getElementById('dayPicker');
+
+const statusEl = document.getElementById('status');
+
+let live = true;
+
+let viewStart = null;
+
+let viewEnd = null;
+
+let timer = null;
+
+
+// Time durations
+
+const durationMs = () => ({
+
+  '5m': 5 * 60 * 1000,
+
+  '1h': 60 * 60 * 1000,
+
+  '1d': 24 * 60 * 60 * 1000,
+
+  '1M': 30 * 24 * 60 * 60 * 1000
+
+}[sel.value]);
+
+
+// Format date as YYYY-MM-DD
+
+function formatDate(date) {
+
+  const y = date.getFullYear();
+
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+
+  const d = String(date.getDate()).padStart(2, '0');
+
+  return `${y}-${m}-${d}`;
+
+}
+
+
+// ==================================================
+// LOAD ALL RECORDS FOR A SELECTED DAY
+// ==================================================
+
+async function selectDay(dateString) {
+
+  if (!dateString) return;
+
+  live = false;
+
+  const requestedDate = dateString;
+
+  const [year, month, day] =
+    requestedDate.split('-').map(Number);
+
+  viewStart = new Date(year, month - 1, day);
+
+  viewEnd = new Date(year, month - 1, day + 1);
+
+  // End of selected day
+  viewEnd = new Date(viewEnd.getTime() - 1);
+
+  // Firebase keys are lexicographically ordered.
+  // Fetch only records belonging to this day.
+
+  const startKey =
+    KEY_PREFIX + requestedDate + '_00-00-00';
+
+  const endKey =
+    KEY_PREFIX + requestedDate + '_23-59-59';
+
+  statusEl.textContent = 'Loading selected day...';
+
+  try {
+
+    const snapshot = await db.ref(DATA_PATH)
+      .orderByKey()
+      .startAt(startKey)
+      .endAt(endKey)
+      .once('value');
+
+    // Ignore an old request if the user has selected
+    // another date while this request was loading.
+
+    if (dayPicker.value !== requestedDate) return;
+
+    snapshot.forEach(child => {
+
+      addRecord(child.key, child.val());
+
+    });
+
+    updateCharts();
+
+  }
+
+  catch (error) {
+
+    console.error('Firebase date loading error:', error);
+
+    statusEl.textContent = 'Error loading selected date';
+
+  }
+
+}
+
+
+// Listen for calendar selection
+
+dayPicker.addEventListener('change', () => {
+
+  selectDay(dayPicker.value);
+
 });
 
-// ---------- WINDOW / LIVE LOGIC ----------
-const sel = document.getElementById('timeFilter');
-const statusEl = document.getElementById('status');
-let live = true, viewStart = null, viewEnd = null, timer = null;
 
-const durationMs = () => ({ '5m': 5 * 60e3, '1h': 3600e3, '1d': 86400e3, '1M': 30 * 86400e3 }[sel.value]);
-
-function scheduleUpdate() {            // batches the burst of initial child_added events
-  if (timer) return;
-  timer = setTimeout(() => { timer = null; updateCharts(); }, 150);
-}
+// ==================================================
+// UPDATE CHARTS
+// ==================================================
 
 function updateCharts() {
-  if (live) {                          // live: window always ends "now", so new points appear
+
+  if (live) {
+
     viewEnd = new Date();
-    viewStart = new Date(viewEnd - durationMs());
+
+    viewStart = new Date(
+      viewEnd.getTime() - durationMs()
+    );
+
   }
-  const rows = dataBuffer.filter(r => r.ts >= viewStart && r.ts <= viewEnd).sort((a, b) => a.ts - b.ts);
-  const map = f => rows.map(r => ({ x: r.ts, y: r[f] }));
+
+  if (!viewStart || !viewEnd) return;
+
+
+  // Filter records for the selected time window
+
+  const rows = dataBuffer
+
+    .filter(r =>
+      r.ts >= viewStart &&
+      r.ts <= viewEnd
+    )
+
+    .sort((a, b) => a.ts - b.ts);
+
+
+  // Convert records to chart format
+
+  const map = field => {
+
+    return rows.map(r => ({
+
+      x: r.ts,
+
+      y: r[field]
+
+    }));
+
+  };
+
+
+  // Temperature
 
   tempChart.data.datasets[0].data = map('t1');
+
   tempChart.data.datasets[1].data = map('t2');
+
   tempChart.data.datasets[2].data = map('t3');
-  phChart.data.datasets[0].data   = map('ph');
-  ecChart.data.datasets[0].data   = map('ec');
-  parChart.data.datasets[0].data  = map('par');
+
+
+  // pH
+
+  phChart.data.datasets[0].data = map('ph');
+
+
+  // EC
+
+  ecChart.data.datasets[0].data = map('ec');
+
+
+  // PAR
+
+  parChart.data.datasets[0].data = map('par');
+
+
+  // Update all chart axes
 
   charts.forEach(c => {
+
     c.options.scales.x.min = viewStart;
+
     c.options.scales.x.max = viewEnd;
+
     c.update('none');
+
   });
 
-  const last = dataBuffer.length ? dataBuffer[dataBuffer.length - 1].ts.toLocaleString() : 'no data yet';
-  statusEl.textContent = (live ? '● LIVE' : '⏸ Paused') + ' | ' + rows.length + ' pts in view | latest: ' + last;
+
+  // Latest timestamp across loaded records
+
+  const latest = dataBuffer.reduce(
+    (max, r) => !max || r.ts > max ? r.ts : max,
+    null
+  );
+
+
+  const latestText = latest
+    ? latest.toLocaleString()
+    : 'no data yet';
+
+
+  const mode = live
+    ? '● LIVE'
+    : '⏸ Historical';
+
+
+  const selectedText = dayPicker.value
+    ? ' | Date: ' + dayPicker.value
+    : '';
+
+
+  statusEl.textContent =
+
+    mode +
+
+    selectedText +
+
+    ' | ' + rows.length + ' pts in view' +
+
+    ' | latest loaded: ' + latestText;
+
 }
+
+
+// ==================================================
+// BATCH CHART UPDATES
+// ==================================================
+
+function scheduleUpdate() {
+
+  if (timer) return;
+
+  timer = setTimeout(() => {
+
+    timer = null;
+
+    updateCharts();
+
+  }, 150);
+
+}
+
+
+// ==================================================
+// EARLIER / LATER NAVIGATION
+// ==================================================
 
 function shiftWindow(dir) {
+
+
+  // Historical date mode:
+  // Move exactly one calendar day.
+
+  if (dayPicker.value) {
+
+    const nextDate = new Date(viewStart);
+
+    nextDate.setDate(
+      nextDate.getDate() + dir
+    );
+
+    const formatted = formatDate(nextDate);
+
+    dayPicker.value = formatted;
+
+    selectDay(formatted);
+
+    return;
+
+  }
+
+
+  // Normal time-window mode
+
   const d = durationMs();
-  viewStart = new Date(viewStart.getTime() + dir * d);
-  viewEnd   = new Date(viewEnd.getTime() + dir * d);
-  live = viewEnd >= new Date();        // reaching "now" resumes live mode
+
+  viewStart = new Date(
+    viewStart.getTime() + dir * d
+  );
+
+  viewEnd = new Date(
+    viewEnd.getTime() + dir * d
+  );
+
+  live = viewEnd >= new Date();
+
+  if (live) {
+
+    viewStart = null;
+
+    viewEnd = null;
+
+  }
+
   updateCharts();
+
 }
 
-sel.addEventListener('change', () => { live = true; updateCharts(); });
-document.getElementById('prev').onclick = () => { live = false; shiftWindow(-1); };
-document.getElementById('next').onclick = () => shiftWindow(1);
-document.getElementById('liveBtn').onclick = () => { live = true; updateCharts(); };
 
-setInterval(() => { if (live) updateCharts(); }, 5000);   // keep window sliding even without new data
+// ==================================================
+// BUTTON CONTROLS
+// ==================================================
+
+
+// Earlier
+
+document.getElementById('prev').onclick = () => {
+
+  if (!viewStart) {
+
+    live = false;
+
+    viewEnd = new Date();
+
+    viewStart = new Date(
+      viewEnd.getTime() - durationMs()
+    );
+
+  }
+
+  shiftWindow(-1);
+
+};
+
+
+// Later
+
+document.getElementById('next').onclick = () => {
+
+  shiftWindow(1);
+
+};
+
+
+// Go live
+
+document.getElementById('liveBtn').onclick = () => {
+
+  dayPicker.value = '';
+
+  live = true;
+
+  viewStart = null;
+
+  viewEnd = null;
+
+  updateCharts();
+
+};
+
+
+// Time range selection
+
+sel.addEventListener('change', () => {
+
+  dayPicker.value = '';
+
+  live = true;
+
+  viewStart = null;
+
+  viewEnd = null;
+
+  updateCharts();
+
+});
+
+
+// ==================================================
+// AUTOMATIC LIVE REFRESH
+// ==================================================
+
+setInterval(() => {
+
+  if (live) {
+
+    updateCharts();
+
+  }
+
+}, 5000);
+
+
+// Initial chart display
+
 updateCharts();
+
 </script>
+
 </body>
 </html>
